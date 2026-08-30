@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>mini-chat2bi · 一句话查数</title>
+<link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css" />
+<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+<script src="https://unpkg.com/element-plus"></script>
+<script src="https://unpkg.com/echarts/dist/echarts.min.js"></script>
+<script src="https://unpkg.com/@element-plus/icons-vue"></script>
+<style>
+  :root {
+    --brand: #4f46e5;
+    --brand-light: #eef2ff;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --border: #e5e7eb;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+
+  /* Layout */
+  .app { display: grid; grid-template-columns: 1fr 320px; height: 100vh; }
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .side { border-left: 1px solid var(--border); background: var(--card); overflow-y: auto; }
+
+  /* Header */
+  .topbar {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 24px; border-bottom: 1px solid var(--border); background: var(--card);
+  }
+  .logo { font-weight: 700; font-size: 18px; color: var(--brand); }
+  .logo-sub { color: var(--muted); font-size: 13px; margin-left: 8px; }
+  .user-chip { margin-left: auto; }
+
+  /* Conversation */
+  .chat { flex: 1; overflow-y: auto; padding: 20px 24px; }
+  .msg { margin-bottom: 18px; }
+  .msg-row { display: flex; gap: 10px; align-items: flex-start; }
+  .msg.user { flex-direction: row-reverse; }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 600; color: #fff; flex-shrink: 0;
+  }
+  .avatar.bot { background: var(--brand); }
+  .avatar.u { background: #10b981; }
+  .bubble {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 14px; max-width: 72%; line-height: 1.55; font-size: 14px;
+  }
+  .msg.user .bubble { background: var(--brand-light); border-color: #c7d2fe; }
+  .msg.user .bubble { max-width: 60%; }
+
+  /* Card: understood + result */
+  .res-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px; margin-top: 12px;
+    width: 100%; max-width: 800px;
+  }
+  .res-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .tag {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px;
+    background: var(--brand-light); color: var(--brand);
+  }
+  .tag.cache { background: #dcfce7; color: #16a34a; }
+  .interp {
+    font-size: 14px; color: var(--text); padding: 10px 12px;
+    background: linear-gradient(135deg, #fff7ed, #fef3c7);
+    border-left: 3px solid #f59e0b; border-radius: 6px; margin-bottom: 12px;
+  }
+  .chart-bar { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .chart-btn {
+    font-size: 12px; padding: 4px 12px; border-radius: 999px;
+    border: 1px solid var(--border); background: #fff; cursor: pointer;
+  }
+  .chart-btn.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .chart-btn:hover { border-color: var(--brand); }
+  #chart { width: 100%; height: 320px; }
+  .data-table { max-height: 320px; overflow-y: auto; border: 1px solid var(--border);
+    border-radius: 6px; font-size: 13px; }
+  .data-table table { width: 100%; border-collapse: collapse; }
+  .data-table th, .data-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+  .data-table th { background: #f1f5f9; font-weight: 600; }
+  .data-table tr:last-child td { border-bottom: none; }
+  .understood {
+    background: #f1f5f9; border-radius: 6px; padding: 10px 12px;
+    font-size: 13px; color: var(--muted); margin-top: 10px;
+  }
+  .understood b { color: var(--text); }
+  .sql-block { margin-top: 8px; }
+  .sql-head { font-size: 12px; color: var(--muted); cursor: pointer;
+    display: flex; align-items: center; gap: 4px; }
+  .sql-code { background: #0f172a; color: #e2e8f0; border-radius: 6px;
+    padding: 10px 12px; font-size: 12px; font-family: ui-monospace, Menlo, Consolas, monospace;
+    white-space: pre-wrap; word-break: break-all; margin-top: 6px; overflow-x: auto; }
+
+  /* Clarification */
+  .clarify-question { font-weight: 600; margin-bottom: 8px; }
+  .clarify-options { display: flex; gap: 8px; flex-wrap: wrap; }
+  .clarify-opt {
+    padding: 8px 14px; border: 1px solid var(--border); border-radius: 8px;
+    cursor: pointer; background: #fff; font-size: 13px;
+    transition: all .15s;
+  }
+  .clarify-opt:hover { border-color: var(--brand); background: var(--brand-light); }
+  .clarify-opt.selected { background: var(--brand); color: #fff; border-color: var(--brand); }
+
+  /* Input */
+  .composer {
+    border-top: 1px solid var(--border); background: var(--card);
+    padding: 12px 24px 20px; display: flex; gap: 10px; align-items: flex-end;
+  }
+  .composer textarea {
+    flex: 1; resize: none; padding: 10px 14px; border: 1px solid var(--border);
+    border-radius: 10px; font-size: 14px; min-height: 46px; max-height: 120px;
+    font-family: inherit; outline: none; line-height: 1.5;
+  }
+  .composer textarea:focus { border-color: var(--brand); }
+  .composer button {
+    padding: 0 18px; height: 46px; border-radius: 10px; border: none;
+    background: var(--brand); color: #fff; font-size: 14px; cursor: pointer;
+    font-weight: 500;
+  }
+  .composer button:disabled { opacity: .5; cursor: not-allowed; }
+
+  /* Side panel */
+  .side-header {
+    padding: 14px 16px; font-size: 13px; font-weight: 600; color: var(--muted);
+    border-bottom: 1px solid var(--border); text-transform: uppercase; letter-spacing: .5px;
+  }
+  .suggest { padding: 10px 16px; border-bottom: 1px solid var(--border); cursor: pointer;
+    font-size: 13px; color: var(--text); line-height: 1.5; }
+  .suggest:hover { background: var(--brand-light); }
+  .schema-item { padding: 8px 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
+  .schema-name { font-weight: 600; color: var(--text); }
+  .schema-desc { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .schema-tags { margin-top: 4px; }
+  .schema-tags .tag { margin-right: 4px; font-size: 10px; }
+
+  .empty-state {
+    text-align: center; color: var(--muted); padding: 60px 20px;
+  }
+  .empty-title { font-size: 20px; color: var(--text); margin-bottom: 6px; font-weight: 600; }
+
+  .error {
+    background: #fef2f2; border: 1px solid #fecaca; color: #991b1b;
+    padding: 10px 12px; border-radius: 8px; font-size: 13px;
+  }
+  .loader { display: flex; gap: 4px; padding: 6px 0; }
+  .loader span { width: 7px; height: 7px; background: var(--muted); border-radius: 50%;
+    animation: bounce 1s infinite ease-in-out; }
+  .loader span:nth-child(2) { animation-delay: .15s; }
+  .loader span:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce { 0%,80%,100% { transform: scale(0.6); } 40% { transform: scale(1); } }
+
+  @media (max-width: 960px) {
+    .app { grid-template-columns: 1fr; }
+    .side { display: none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="app">
+    <!-- Main -->
+    <section class="main">
+      <header class="topbar">
+        <span class="logo">mini-chat2bi</span>
+        <span class="logo-sub">一句话查数 · 语义层 + SQL 安全闸门 + 报错自修复</span>
+        <el-input v-model="user" placeholder="用户名" size="small"
+          class="user-chip" style="width:140px" />
+      </header>
+
+      <div class="chat" ref="chatBox">
+        <!-- Empty state -->
+        <div v-if="messages.length === 0" class="empty-state">
+          <div class="empty-title">👋 用一句话查数据</div>
+          <p>试试："上个月华东区销售额按城市排名"</p>
+          <div style="margin-top:20px">
+            <el-tag v-for="s in suggestions" :key="s" style="margin:4px"
+              effect="plain" @click="ask(s)" class="suggest-btn">{{ s }}</el-tag>
+          </div>
+        </div>
+
+        <div v-for="(m, idx) in messages" :key="idx" class="msg">
+          <!-- User bubble -->
+          <div v-if="m.role === 'user'" class="msg-row msg user">
+            <div class="avatar u">我</div>
+            <div class="bubble">{{ m.text }}</div>
+          </div>
+
+          <!-- Bot thinking -->
+          <div v-else-if="m.role === 'thinking'" class="msg-row">
+            <div class="avatar bot">AI</div>
+            <div class="bubble"><div class="loader"><span></span><span></span><span></span></div></div>
+          </div>
+
+          <!-- Bot clarification -->
+          <div v-else-if="m.role === 'clarify'" class="msg-row">
+            <div class="avatar bot">AI</div>
+            <div class="bubble">
+              <div class="clarify-question">🤔 需要澄清：</div>
+              <div v-for="c in m.clarifications" :key="c.key" style="margin-bottom:10px">
+                <div style="margin-bottom:6px">{{ c.question }}</div>
+                <div class="clarify-options">
+                  <div v-for="o in c.options" :key="o.value"
+                    class="clarify-opt" :class="{ selected: m.selected[c.key] === o.value }"
+                    @click="selectClarify(m, c.key, o.value)">
+                    {{ o.label }}
+                  </div>
+                </div>
+              </div>
+              <div style="margin-top:10px; text-align:right">
+                <el-button type="primary" size="small" @click="submitClarify(m, idx)">按选中口径查询</el-button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bot result -->
+          <div v-else-if="m.role === 'result'" class="msg-row">
+            <div class="avatar bot">AI</div>
+            <div class="res-card">
+              <div class="res-head">
+                <span class="tag">✅ 查询成功</span>
+                <span v-if="m.from_cache" class="tag cache">📦 来自缓存</span>
+                <span v-if="m.attempts && m.attempts > 1" class="tag">🔧 自修复 {{ m.attempts }} 次</span>
+                <span style="color:var(--muted);font-size:12px;margin-left:auto">
+                  {{ m.data ? m.data.length + ' 行结果' : '' }}
+                </span>
+              </div>
+
+              <div class="interp">💡 {{ m.interpretation }}</div>
+
+              <!-- Chart / table -->
+              <div v-if="m.data">
+                <div class="chart-bar">
+                  <button v-for="t in m.available_chart_types" :key="t"
+                    class="chart-btn" :class="{ active: m.chart_type === t }"
+                    @click="switchChart(idx, t)">
+                    {{ chartLabel(t) }}
+                  </button>
+                  <span style="flex:1"></span>
+                  <el-button size="small" @click="exportCsv(m.question, m.answers)">导出 CSV</el-button>
+                </div>
+                <div v-if="m.chart_type !== 'table'" :id="'chart-' + idx"></div>
+                <div v-else class="data-table">
+                  <table>
+                    <thead><tr><th v-for="col in m.columns" :key="col">{{ col }}</th></tr></thead>
+                    <tbody>
+                      <tr v-for="(row, ri) in m.data" :key="ri">
+                        <td v-for="col in m.columns" :key="col">{{ row[col] }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <!-- Understood -->
+              <div class="understood">
+                <b>🔍 系统理解：</b>
+                <span v-for="(v, k) in m.understood" :key="k">
+                  {{ k }}={{ v }};
+                </span>
+              </div>
+
+              <!-- SQL (collapsible) -->
+              <div class="sql-block" v-if="m.sql">
+                <div class="sql-head" @click="m.sql_open = !m.sql_open">
+                  {{ m.sql_open ? '▼' : '▶' }} SQL（可折叠）
+                </div>
+                <div v-if="m.sql_open" class="sql-code">{{ m.sql }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bot blocked / error -->
+          <div v-else-if="m.role === 'blocked'" class="msg-row">
+            <div class="avatar bot">AI</div>
+            <div class="error">🚫 {{ m.reason }}</div>
+          </div>
+          <div v-else-if="m.role === 'error'" class="msg-row">
+            <div class="avatar bot">AI</div>
+            <div class="error">⚠️ {{ m.message }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer">
+        <textarea v-model="input" :rows="1" :autosize="{ minRows: 1, maxRows: 5 }"
+          placeholder="用自然语言提问，例如：上个月华东区销售额按城市排名（回车发送，Shift+回车换行）"
+          @keydown.enter.exact.prevent="send"></textarea>
+        <button @click="send" :disabled="loading">{{ loading ? '查询中…' : '发送' }}</button>
+      </div>
+    </section>
+
+    <!-- Side: suggestions + schema -->
+    <aside class="side">
+      <div class="side-header">💡 快速提问</div>
+      <div v-for="s in suggestions" :key="s" class="suggest" @click="ask(s)">
+        {{ s }}
+      </div>
+      <div class="side-header">📚 语义层（Schema）</div>
+      <div v-for="f in schema" :key="f.name" class="schema-item">
+        <div class="schema-name">{{ f.aliases.join(' / ') }} <span style="color:var(--muted);font-weight:400">→ {{ f.name }}</span></div>
+        <div class="schema-desc">{{ f.description }}（{{ f.table }} · {{ f.type }}{{ f.aggregation !== 'none' ? ' · ' + f.aggregation : '' }}{{ f.sensitive ? ' · 🔒敏感' : '' }}）</div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+const { createApp, reactive, ref, nextTick, onMounted, watch, computed } = Vue;
+
+createApp({
+  setup() {
+    const messages = ref([]);
+    const input = ref('');
+    const user = ref('u1');
+    const loading = ref(false);
+    const chatBox = ref(null);
+    const schema = ref([]);
+
+    const suggestions = [
+      '上个月华东区销售额按城市排名',
+      '最近7天每日GMV趋势',
+      '各品类销量占比',
+      '上海GMV',
+      '各渠道实收排名',
+      '查员工工资',
+    ];
+
+    // ---------- helpers ----------
+    const chartLabel = (t) => ({ line: '📈 趋势折线', bar: '📊 排名柱状', pie: '🥧 占比饼图', table: '📋 明细表格', metric: '🔢 单值' }[t] || t);
+
+    const scrollBottom = () => nextTick(() => {
+      if (chatBox.value) chatBox.value.scrollTop = chatBox.value.scrollHeight;
+    });
+
+    async function callApi(url, body) {
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}));
+        throw new Error(d.detail || `HTTP ${r.status}`);
+      }
+      return r.json();
+    }
+
+    async function loadSchema() {
+      try {
+        const r = await fetch('/api/schema');
+        schema.value = (await r.json()).fields;
+      } catch {}
+    }
+
+    // ---------- main flow ----------
+    async function ask(question, answers = {}) {
+      if (!question || loading.value) return;
+      messages.value.push({ role: 'user', text: question });
+      messages.value.push({ role: 'thinking' });
+      loading.value = true;
+      scrollBottom();
+      try {
+        const data = await callApi('/api/query', { question, user: user.value, answers });
+        // remove thinking
+        const last = messages.value.length - 1;
+        if (messages.value[last].role === 'thinking') messages.value.splice(last, 1);
+        handleBot(data, question, answers);
+      } catch (e) {
+        const last = messages.value.length - 1;
+        if (messages.value[last].role === 'thinking') messages.value.splice(last, 1);
+        messages.value.push({ role: 'error', message: String(e.message || e) });
+      } finally {
+        loading.value = false;
+        scrollBottom();
+      }
+    }
+
+    function handleBot(data, question, answers) {
+      if (data.status === 'clarification') {
+        messages.value.push({
+          role: 'clarify',
+          question, answers,
+          clarifications: data.clarifications,
+          selected: {},
+        });
+        return;
+      }
+      if (data.status === 'blocked') {
+        messages.value.push({ role: 'blocked', reason: data.reason });
+        return;
+      }
+      if (data.status === 'error') {
+        messages.value.push({ role: 'error', message: data.message });
+        return;
+      }
+      // success
+      const availableTypes = ['metric', 'bar', 'pie', 'line', 'table'].filter(t => {
+        if (!data.data || data.data.length === 0) return false;
+        if (t === 'pie' && data.data.length > 15) return false;
+        return true;
+      });
+      const entry = {
+        role: 'result',
+        question, answers,
+        data: data.data,
+        columns: data.columns,
+        chart_type: data.chart.type,
+        available_chart_types: availableTypes.length ? availableTypes : [data.chart.type],
+        interpretation: data.interpretation,
+        sql: data.sql,
+        understood: data.understood || {},
+        from_cache: !!data.from_cache,
+        attempts: data.attempts || 1,
+        sql_open: false,
+        chart_instance: null,
+      };
+      messages.value.push(entry);
+      // render chart after DOM
+      nextTick(() => renderChart(messages.value.length - 1));
+    }
+
+    // ---------- chart ----------
+    function renderChart(idx) {
+      const m = messages.value[idx];
+      if (!m || m.role !== 'result') return;
+      if (m.chart_type === 'table' || m.chart_type === 'metric') return;
+      const domId = 'chart-' + idx;
+      const dom = document.getElementById(domId);
+      if (!dom) return;
+      if (m.chart_instance) m.chart_instance.dispose();
+      const chart = echarts.init(dom);
+      m.chart_instance = chart;
+
+      const data = m.data;
+      const firstDataKey = Object.keys(data[0]).find(k => k !== 'order_date' && !isNaN(+data[0][k]));
+      const labelKey = Object.keys(data[0]).find(k => k !== firstDataKey);
+
+      let option = {};
+      if (m.chart_type === 'bar') {
+        option = {
+          tooltip: {},
+          grid: { left: 50, right: 20, top: 20, bottom: 40 },
+          xAxis: { type: 'category', data: data.map(r => r[labelKey]) },
+          yAxis: { type: 'value' },
+          series: [{ type: 'bar', data: data.map(r => r[firstDataKey]),
+            itemStyle: { color: '#4f46e5', borderRadius: [4,4,0,0] } }],
+        };
+      } else if (m.chart_type === 'pie') {
+        option = {
+          tooltip: { trigger: 'item', formatter: '{b}: {c} ({d}%)' },
+          legend: { orient: 'vertical', left: 'left' },
+          series: [{ type: 'pie', radius: ['30%','65%'], avoidLabelOverlap: true,
+            data: data.map(r => ({ name: r[labelKey], value: r[firstDataKey] })) }],
+        };
+      } else if (m.chart_type === 'line') {
+        option = {
+          tooltip: {},
+          grid: { left: 50, right: 20, top: 20, bottom: 40 },
+          xAxis: { type: 'category', data: data.map(r => r[labelKey]) },
+          yAxis: { type: 'value' },
+          series: [{ type: 'line', smooth: true, areaStyle: { opacity: 0.15 },
+            data: data.map(r => r[firstDataKey]), itemStyle: { color: '#4f46e5' } }],
+        };
+      }
+      chart.setOption(option);
+    }
+
+    function switchChart(idx, newType) {
+      const m = messages.value[idx];
+      m.chart_type = newType;
+      if (m.chart_instance) { m.chart_instance.dispose(); m.chart_instance = null; }
+      nextTick(() => renderChart(idx));
+    }
+
+    // ---------- clarification ----------
+    function selectClarify(msg, key, value) { msg.selected[key] = value; }
+
+    function submitClarify(msg, idx) {
+      const answers = { ...msg.answers, ...msg.selected };
+      // 替换 clarification 消息为 user bubble + 重新 ask
+      messages.value.splice(idx, 1, { role: 'user', text: msg.question + '（澄清：' + JSON.stringify(msg.selected) + '）' });
+      ask(msg.question, answers);
+    }
+
+    // ---------- CSV export ----------
+    async function exportCsv(question, answers) {
+      try {
+        const r = await fetch('/api/export/csv', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question, user: user.value, answers }),
+        });
+        if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+        const blob = await r.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'chat2bi_result.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (e) { ElementPlus.ElMessage.error('导出失败：' + e.message); }
+    }
+
+    // ---------- send ----------
+    function send() {
+      const q = input.value.trim();
+      if (!q) return;
+      input.value = '';
+      ask(q);
+    }
+
+    // resize charts on window resize
+    onMounted(() => {
+      loadSchema();
+      window.addEventListener('resize', () => {
+        messages.value.forEach(m => m.chart_instance && m.chart_instance.resize());
+      });
+    });
+
+    return { messages, input, user, loading, chatBox, schema, suggestions,
+      ask, send, chartLabel, switchChart, selectClarify, submitClarify, exportCsv };
+  }
+}).use(ElementPlus).mount('#app');
+</script>
+</body>
+</html>
